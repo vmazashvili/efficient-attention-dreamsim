@@ -9,7 +9,7 @@ from torch.utils.data import DataLoader
 
 from effsim.backbone import embed, load_dino
 from effsim.data import TripletDataset, extract_shards, load_triplets
-from effsim.evaluate import append_run, decide, distance, save_embeddings, score_2afc, summarise
+from effsim.evaluate import append_run, decide, distance, g1_status, save_embeddings, score_2afc, summarise
 
 from conftest import ROOT
 
@@ -141,6 +141,19 @@ def test_append_run(tmp_path):
     assert rows == [{**{k: "" for k in rows[0]}, "run_id": "B0", "stage": "zero-shot", "test_2afc": "0.9"}]
     with pytest.raises(KeyError):
         append_run(p, nonsense=1)
+
+
+def test_g1_status(tmp_path):
+    p = tmp_path / "runs.csv"
+    p.write_text((ROOT / "results" / "runs.csv").read_text().splitlines()[0] + "\n")
+    assert g1_status(p) == (False, {})
+    append_run(p, run_id="B0", test_2afc=0.899)
+    append_run(p, run_id="B-rel", test_2afc=0.9435)
+    append_run(p, run_id="B1-s1234-smoke", val_2afc=0.7)
+    append_run(p, run_id="B1-s1234", test_2afc=0.95)
+    assert g1_status(p) == (True, {"B0": 0.899, "B-rel": 0.9435, "B1-s1234": 0.95})
+    append_run(p, run_id="B-rel", test_2afc=0.942)  # the latest row counts
+    assert g1_status(p)[0] is False
 
 
 @pytest.mark.skipif(importlib.util.find_spec("dreamsim") is None, reason="dreamsim not installed (B-rel runs on Colab)")

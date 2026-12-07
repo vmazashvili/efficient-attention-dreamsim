@@ -29,6 +29,11 @@ heal:
   epochs: 2
   optimizer: adamw
   lr: 1.0e-4
+  weight_decay: 0.01
+  batch_size: 64
+  amp: true
+  grad_checkpoint: false
+  load_balance_weight: 0.01
   images: train_split_only
   loss: [block_mse_normalized, final_cls_cosine]
 

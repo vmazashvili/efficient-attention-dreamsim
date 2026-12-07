@@ -59,6 +59,18 @@ def replaced_blocks(vit):
     return [i for i, blk in enumerate(vit.blocks) if is_mixer(blk.attn)]
 
 
+def replaced_state_dict(vit):
+    """{0-indexed block: full block state} for every replaced block."""
+    return {i: {k: v.detach().clone() for k, v in vit.blocks[i].state_dict().items()} for i in replaced_blocks(vit)}
+
+
+def load_replaced_state_dict(vit, state):
+    if sorted(state) != replaced_blocks(vit):
+        raise ValueError(f"checkpoint has blocks {sorted(state)}, model replaced {replaced_blocks(vit)}")
+    for i, sd in state.items():
+        vit.blocks[i].load_state_dict(sd)
+
+
 def embed(model, x, all_blocks=False, grad_checkpoint=False):
     """CLS token after the last block, before the final norm. all_blocks=True: (B, n_blocks, D).
 
