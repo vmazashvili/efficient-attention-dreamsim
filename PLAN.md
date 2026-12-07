@@ -8,10 +8,10 @@ gets **one off-day block per week**; GPU runs go in the background while other w
 
 | Gate | Date | Pass condition | If it fails |
 |---|---|---|---|
-| G1 | Tue 9 Dec | B0 = 90.1 ± 0.5 · B-rel = 94.6 ± 0.3 · B1 seed 1 = 94.6 ± 1.0 | Debug the pipeline. No mechanism code until G1 passes |
-| G2 | Tue 23 Dec | Meta, Pyra, MoH all train end-to-end on last-4 without NaN; healing loss falls; unit tests pass; timing sweep table exists | Drop the failing mechanism to Tier B, run Tier A with the rest |
-| Freeze | Tue 6 Jan | Tier A results + saved embeddings committed | Whatever isn't done is cut, not squeezed into exam weeks |
-| Go/no-go | Tue 6 Jan (at Freeze) | Present on 22 Jan if: Tier A done with analysis tables generated · written-exam prep on track · presentations confirmed for 22 Jan. Commit by submitting the course form on 15 Jan | Present in March (P5) |
+| G1 | Wed 9 Dec | B0 = 90.1 ± 0.5 · B-rel = 94.6 ± 0.3 · B1 seed 1 = 94.6 ± 1.0 | Debug the pipeline. Mechanism code and unit tests may be written before G1; no mechanism training or evaluation runs until G1 passes |
+| G2 | Wed 23 Dec | Meta, Pyra, MoH all train end-to-end on last-4 without NaN; healing loss falls; unit tests pass; timing sweep table exists | Drop the failing mechanism to Tier B, run Tier A with the rest |
+| Freeze | Wed 6 Jan | Tier A results + saved embeddings committed | Whatever isn't done is cut, not squeezed into exam weeks |
+| Go/no-go | Wed 6 Jan (at Freeze) | Present on 22 Jan if: Tier A done with analysis tables generated · written-exam prep on track · presentations confirmed for 22 Jan. Commit by submitting the course form on 15 Jan | Present in March (P5) |
 
 If the CV written moves from 22 Jan to the 18 Feb fallback, the freeze moves to 20 Jan.
 
@@ -26,7 +26,7 @@ If the CV written moves from 22 Jan to the 18 Feb fallback, the freeze moves to 
   - Schiavella et al. 2025, methods + entropy analysis + Pareto section (Amerini's paper — know it best)
   - PoolFormer §3, PVT §3 (spatial-reduction attention), MoH §3
 
-## P1 — Data and baseline · Mon 30 Nov – Tue 9 Dec
+## P1 — Data and baseline · Mon 30 Nov – Wed 9 Dec
 
 - [x] Locate `data.csv` for the chunked download (SPEC §6, O1): `scripts/fetch_data_csv.py`
 - [x] Subsets in `data/splits/` (SPEC §6 Subsets)
@@ -40,7 +40,7 @@ If the CV written moves from 22 Jan to the 18 Feb fallback, the freeze moves to 
 - [ ] Pin `requirements.txt` against the working Colab environment
 - [ ] **G1**
 
-## P2 — Mechanisms and healing · Wed 10 – Tue 23 Dec
+## P2 — Mechanisms and healing · Thu 10 – Wed 23 Dec
 
 - [ ] Meta, Pyra (R=2), MoH (2 shared + 4/10 routed), each with its CLS rule
 - [ ] Unit tests: Pyra with R=1 and identity W equals the original attention; MoH with all heads at weight 1 equals the original; Meta's CLS receives patch information; shapes at 224 and 448
@@ -49,7 +49,7 @@ If the CV written moves from 22 Jan to the 18 Feb fallback, the freeze moves to 
 - [ ] Tier C timing sweep at 224/448/672/896 px (no training needed)
 - [ ] **G2**
 
-## P3 — Experiments · Wed 24 Dec – Tue 6 Jan
+## P3 — Experiments · Thu 24 Dec – Wed 6 Jan
 
 - [ ] B1 seeds 2 and 3
 - [ ] Tier A: M-L4, M-A12, P-L4, P-A12, H-L4, H-A12
