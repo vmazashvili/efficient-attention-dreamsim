@@ -80,6 +80,18 @@ def test_moh_balance_loss_and_router_gradient(vit):
     assert len(usage) == 2 and all(u.shape == (10,) and u.sum().item() == pytest.approx(4) for u in usage.values())
 
 
+@torch.no_grad()
+def test_moh_gates_are_fp32_for_half_inputs():
+    torch.manual_seed(0)
+    m = MoHMixer(48, 12).half()
+    for r in (m.ws, m.wr, m.wh):
+        r.weight.normal_()
+    x = torch.randn(2, 17, 48).half()
+    g, _, _ = m.gates(x)
+    assert g.dtype == torch.float32 and torch.isfinite(g).all()
+    assert m(x).dtype == torch.float16
+
+
 def test_moh_rejects_bad_head_split(vit):
     with pytest.raises(ValueError):
         replaced(vit, "moh", [1], shared_heads=2, routed_heads=9)

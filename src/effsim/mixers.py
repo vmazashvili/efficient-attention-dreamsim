@@ -158,12 +158,16 @@ class MoHMixer(nn.Module):
         return _copy_attention(m, attn)
 
     def gates(self, x):
-        """(B, N, heads) weights, zero for unselected routed heads, and the routed logits."""
-        alpha = self.wh(x).softmax(-1)
-        shared = 2 * alpha[..., :1] * self.shared_heads * self.ws(x).softmax(-1)
+        """(B, N, heads) fp32 weights, zero for unselected routed heads, and the routed logits.
+
+        Softmaxes are taken in fp32 explicitly: CUDA autocast upcasts softmax but not the logits.
+        """
+        alpha = self.wh(x).float().softmax(-1)
+        shared = 2 * alpha[..., :1] * self.shared_heads * self.ws(x).float().softmax(-1)
         logits = self.wr(x)
         top, idx = logits.topk(self.top_k, dim=-1)
-        routed = torch.zeros_like(logits).scatter(-1, idx, top.softmax(-1))
+        routed = torch.zeros(logits.shape, dtype=torch.float32, device=logits.device)
+        routed = routed.scatter(-1, idx, top.float().softmax(-1))
         routed = 2 * alpha[..., 1:] * self.top_k * routed
         return torch.cat([shared, routed], dim=-1), logits, idx
 
