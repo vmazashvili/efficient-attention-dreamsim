@@ -43,16 +43,40 @@ def load_triplets(csv_path, split, ids_file=None):
     return rows
 
 
+def train_images(rows):
+    """Unique ref/left/right paths of train-split triplets, in first-seen order."""
+    other = {r["split"] for r in rows} - {"train"}
+    if other:
+        raise ValueError(f"healing uses train-split images only, got splits {sorted(other)}")
+    return list(dict.fromkeys(r[c] for r in rows for c in ("ref_path", "left_path", "right_path")))
+
+
+def _transform(normalize):
+    steps = [transforms.ToTensor()]
+    if normalize:
+        steps.append(transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD))
+    return transforms.Compose(steps)
+
+
+class ImageDataset(Dataset):
+    def __init__(self, root, paths, normalize=True):
+        self.root, self.paths, self.transform = Path(root), list(paths), _transform(normalize)
+
+    def __len__(self):
+        return len(self.paths)
+
+    def __getitem__(self, i):
+        with Image.open(self.root / self.paths[i]) as im:
+            return self.transform(im.convert("RGB"))
+
+
 class TripletDataset(Dataset):
     """Returns (ref, left, right, target, id); target = right_vote, so 1 means right is closer."""
 
     def __init__(self, root, rows, normalize=True):
         self.root = Path(root)
         self.rows = rows
-        steps = [transforms.ToTensor()]
-        if normalize:
-            steps.append(transforms.Normalize(IMAGENET_MEAN, IMAGENET_STD))
-        self.transform = transforms.Compose(steps)
+        self.transform = _transform(normalize)
         self.is_imagenet = torch.tensor([r["is_imagenet"].upper() == "TRUE" for r in rows])
 
     def __len__(self):

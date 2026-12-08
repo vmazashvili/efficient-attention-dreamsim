@@ -52,6 +52,20 @@ def save_embeddings(path, result):
     np.save(path.with_name(path.stem + "_ids.npy"), result["ids"].numpy())
 
 
+G1_TARGETS = {"B0": (0.901, 0.005), "B-rel": (0.946, 0.003), "B1-s1234": (0.946, 0.010)}  # PLAN.md G1
+
+
+def g1_status(csv_path, targets=G1_TARGETS):
+    """(passed, {run_id: latest test_2afc}) for the G1 runs logged in results/runs.csv."""
+    latest = {}
+    with open(csv_path, newline="") as f:
+        for r in csv.DictReader(f):
+            if r["run_id"] in targets and r["test_2afc"]:
+                latest[r["run_id"]] = float(r["test_2afc"])
+    passed = all(rid in latest and abs(latest[rid] - t) <= tol + 1e-9 for rid, (t, tol) in targets.items())
+    return passed, latest
+
+
 def append_run(csv_path, **row):
     with open(csv_path, newline="") as f:
         header = next(csv.reader(f))

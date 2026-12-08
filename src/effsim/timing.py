@@ -32,13 +32,16 @@ def on_ac_power():
 
 @torch.inference_mode()
 def sdpa_op(fn, x):
-    """The attention kernel that actually runs, read from the profiler."""
+    """The attention kernel that actually runs, read from the profiler; "none" if no attention runs at all."""
     with torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU]) as prof:
         fn(x)
     names = {e.key for e in prof.key_averages()}
     hits = sorted(n for n in names if "scaled_dot_product" in n and n != "aten::scaled_dot_product_attention")
-    return ",".join(hits) or ("aten::scaled_dot_product_attention" if any("scaled_dot_product" in n for n in names)
-                              else "explicit-matmul")
+    if hits:
+        return ",".join(hits)
+    if "aten::scaled_dot_product_attention" in names:
+        return "aten::scaled_dot_product_attention"
+    return "explicit-matmul" if names & {"aten::bmm", "aten::baddbmm", "aten::matmul"} else "none"
 
 
 def env_info(model, device):
@@ -47,7 +50,7 @@ def env_info(model, device):
         "on_ac": on_ac_power(),
         "torch": torch.__version__,
         "timm": timm.__version__,
-        "fused_attn": getattr(model.blocks[0].attn, "fused_attn", None),
+        "fused_attn": next((b.attn.fused_attn for b in model.blocks if hasattr(b.attn, "fused_attn")), None),
     }
 
 

@@ -187,21 +187,43 @@ block keeps its pretrained `norm1`, `norm2` and MLP.
 - **R = 2** at 224 px (14×14 → 7×7). R must divide the grid size: valid values at 224
   are 2, 7, 14.
 - **CLS rule:** CLS is kept unreduced and appended to the reduced key/value sequence.
+- SR (conv + LN) exists only when R > 1, as in PVT; at R = 1 keys and values come from all
+  tokens.
 - Init: Q, K, V and output projections from the pretrained `qkv`/`proj`. `W` initialised
-  to average each R×R window, so at step 0 the module equals attention over
-  window-averaged keys and values.
-- Unit test: with R = 1 and identity `W`, output must equal the original attention.
+  to average each R×R window per channel (bias 0). The SR LayerNorm's affine (and eps) is
+  copied from the block's `norm1`, so the reduced tokens come out on the scale the
+  pretrained K/V projections were fitted to. Choice to declare: PVT trains this LN from
+  scratch; an identity affine would hand K/V unit-scale inputs. Because of the LN, step 0
+  is attention over *re-normalised* window means, not exactly over window-averaged keys
+  and values.
+- Unit test: with R = 1 (no SR), output must equal the original attention.
 
 **MoH** (Mixture-of-Head attention, Jin et al., ICML 2025)
 - Heads treated as experts: **2 shared heads + top-4 of 10 routed heads = 6 of 12 active
   (50%)** per token. Head outputs combined by router weights instead of a plain sum.
-- Init from the pretrained `qkv`/`proj`, router initialised so all heads start with
-  weight ≈ 1. MoH's own paper shows pretrained MHA models can be continue-tuned into MoH,
-  so this conversion has precedent.
-- Load-balancing loss on the router, as in MoH, to prevent collapse onto a few heads.
-  Log the head-usage histogram.
-- Unit test: with all heads active and all weights = 1, output must equal the original
-  attention.
+- Head weights per token x, with h_s = 2 shared heads, k routed heads selected by top-k
+  on `W_r x`, and `[α1, α2] = softmax(W_h x)`:
+  shared `g_i = 2·α1·h_s·softmax(W_s x)_i`; routed (selected) `g_i = 2·α2·k·softmax_i`
+  over the k selected logits; unselected `g_i = 0`. Output = `proj(concat_i g_i · head_i)`.
+- Init from the pretrained `qkv`/`proj`; `W_s`, `W_r`, `W_h` zero-initialised (no bias),
+  so at step 0 every active head has weight exactly 1. MoH's own paper shows pretrained
+  MHA models can be continue-tuned into MoH, so this conversion has precedent.
+- Deviations to declare: (1) the paper's weights are `α1·softmax(W_s x)_i` and
+  `α2·softmax(W_r x)_i`, which sum to 1 over the active heads; the `2·n` factors rescale
+  them so the converted layer starts equal to the pretrained one (each head at weight 1)
+  instead of shrinking every head's output. (2) The paper leaves open whether the routed
+  softmax is taken before or after top-k; we take it over the k selected logits.
+  (3) For LLaMA3 the paper converts with a parameter-free router (query ℓ2 norm) and a
+  straight-through estimator; we use learned, zero-initialised routers as in its
+  from-scratch MoH.
+- Implementation is dense: all heads are computed with one fused SDPA call, then masked
+  and weighted (the "MoH dense" FLOP column).
+- Load-balancing loss on the routed heads, MoH Eq. 7: `L_b = Σ_i P_i f_i`, `P_i` = mean
+  routing probability (softmax over all routed logits), `f_i` = fraction of tokens that
+  select head i. Averaged over MoH blocks, added with weight
+  `mixers.moh.load_balance_weight` (0.01, the paper's β). Log the head-usage histogram.
+- Unit test: with top_k = 10 (all heads active) and zero-initialised routers, output must
+  equal the original attention.
 - 75% (9 of 12) variant: Tier B only.
 
 **Kernel fairness.** timm's baseline attention uses fused `scaled_dot_product_attention`.
