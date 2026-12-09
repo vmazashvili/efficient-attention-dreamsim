@@ -152,6 +152,15 @@ def test_stage_b_all_blocks_replaced_has_no_lora():
     assert {id(p) for p in model.parameters() if p.requires_grad} == params_of(model, range(12))
 
 
+def test_c1_trains_last4_in_full_and_lora_on_qkv_elsewhere():
+    model = build_stage_b(tiny(), TRAIN_CFG, seed=0, unfreeze=L4)
+    trainable = {k: p for k, p in model.named_parameters() if p.requires_grad}
+    lora = [k for k in trainable if "lora_" in k]
+    assert lora and all(".attn.qkv." in k for k in lora)
+    assert {int(k.split("blocks.")[1].split(".")[0]) for k in lora} == set(range(8))
+    assert {id(p) for k, p in trainable.items() if "lora_" not in k} == params_of(vit_of(model), range(8, 12))
+
+
 def test_b1_has_only_a_lora_group():
     groups = make_optimizer(build_b1(TRAIN_CFG, 0, pretrained=False, name="vit_tiny_patch16_224"),
                             TRAIN_CFG).param_groups
