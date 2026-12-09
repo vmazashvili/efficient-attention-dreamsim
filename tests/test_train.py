@@ -5,6 +5,8 @@ from torch.utils.data import DataLoader, TensorDataset
 from effsim.train import (build_b1, hinge_loss, load_checkpoint, make_optimizer, save_checkpoint,
                           train_b1, train_step)
 
+from conftest import Crash, crash_after_epoch_1
+
 CFG = {"lr": 3e-4, "betas": [0.5, 0.999], "weight_decay": 0.0, "batch_size": 4, "epochs": 2,
        "margin": 0.05, "amp": True,
        "lora": {"target_modules": ["qkv"], "r": 16, "alpha": 32, "dropout": 0.2}}
@@ -79,14 +81,16 @@ def test_checkpoint_resume_round_trip(tmp_path):
 def test_train_b1_resumes_and_keeps_best(tmp_path):
     ds = fake_triplets(8)
     val = DataLoader(fake_triplets(4, seed=1), batch_size=4)
-    model = tiny_b1(0)
-    r1 = train_b1(model, ds, val, tmp_path, CFG, seed=0, device="cpu", epochs=1, num_workers=0, log=lambda *_: None)
-    assert [h["epoch"] for h in r1["history"]] == [0, 1]
+    with pytest.raises(Crash):
+        train_b1(tiny_b1(0), ds, val, tmp_path, CFG, seed=0, device="cpu", epochs=2, num_workers=0,
+                 log=crash_after_epoch_1)
+    assert torch.load(tmp_path / "last.pt", weights_only=False)["epoch"] == 1
 
-    model2 = tiny_b1(0)
-    r2 = train_b1(model2, ds, val, tmp_path, CFG, seed=0, device="cpu", epochs=2, num_workers=0,
-                  log=lambda *_: None)
+    logs = []
+    r2 = train_b1(tiny_b1(0), ds, val, tmp_path, CFG, seed=0, device="cpu", epochs=2, num_workers=0, log=logs.append)
+    assert logs[0].startswith("resumed after epoch 1")
     assert [h["epoch"] for h in r2["history"]] == [0, 1, 2]
+    assert not (tmp_path / "last.pt").exists()
     best = torch.load(tmp_path / "best.pt", weights_only=False)
     assert best["epoch"] == r2["best_epoch"]
     assert r2["best_val"] == max(h["val_2afc"] for h in r2["history"])

@@ -125,6 +125,8 @@ def train_stage_b(model, train_ds, val_loader, ckpt_dir, train_cfg, seed, device
                   train_eval_loader=None, num_workers=2, log=print):
     """Trains, scoring val each epoch; resumes from ckpt_dir/last.pt; returns with the best weights loaded.
 
+    last.pt is deleted once training finishes, leaving best.pt.
+
     train_cfg["load_balance_weight"] adds the MoH balance loss when the model has MoH blocks.
     """
     epochs = epochs or train_cfg["epochs"]
@@ -182,6 +184,7 @@ def train_stage_b(model, train_ds, val_loader, ckpt_dir, train_cfg, seed, device
                      if k != "head_usage"))
 
     load_checkpoint(best, model)
+    last.unlink()
     model.eval()
     timed = [h["minutes"] for h in history if "minutes" in h]
     return {"best_val": best_val, "best_epoch": best_epoch, "history": history,
