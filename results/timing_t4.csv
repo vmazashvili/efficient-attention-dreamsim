@@ -1,0 +1,5 @@
+date,device,on_ac,torch,timm,fused_attn,sdpa_op,config,res,precision,batch,threads,median_ms,iqr_ms,peak_mem_mb,gflops,flop_model_gflops,flop_diff_pct,params_m,commit,note
+2026-12-09,Tesla T4,,2.14.1+cu130,1.0.31,True,aten::_scaled_dot_product_efficient_attention,none,224,fp16,1,,8.357264041900635,2.5400160551071167,345.14599609375,35.126,35.126,0.0,85.799,196e63c,
+2026-12-09,Tesla T4,,2.14.1+cu130,1.0.31,True,aten::_scaled_dot_product_efficient_attention,none,224,fp32,1,,14.913472175598145,0.6029200553894043,342.96875,35.126,35.126,0.0,85.799,196e63c,
+2026-12-09,Tesla T4,,2.14.1+cu130,1.0.31,True,aten::_scaled_dot_product_efficient_attention,none,224,fp16,64,,180.49510192871094,7.495265960693359,631.6083984375,35.126,35.126,0.0,85.799,196e63c,
+2026-12-09,Tesla T4,,2.14.1+cu130,1.0.31,True,aten::_scaled_dot_product_efficient_attention,none,224,fp32,64,,760.7479248046875,12.951004028320312,779.7333984375,35.126,35.126,0.0,85.799,196e63c,
