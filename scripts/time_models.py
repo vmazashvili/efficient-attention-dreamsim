@@ -2,7 +2,7 @@
 
     python scripts/time_models.py --device cpu                       # -> results/timing_cpu.csv
     python scripts/time_models.py --device cuda --tier-c             # every tier_c_timing config x resolution (Colab)
-    python scripts/time_models.py --device cuda --tier-c --res 896   # one resolution per session
+    python scripts/time_models.py --device cuda --tier-c --res 672   # one resolution per session
     python scripts/time_models.py --flops-only --tier-c --res 224    # FLOP check against flop_model.py, no timing
 
 Models are built at 224 px and resized with timm's set_input_size, which interpolates the position embedding.
@@ -41,10 +41,10 @@ def load_cfg():
 
 
 def experiment(config, experiments):
-    for tier in ("tier_a", "tier_b"):
+    for tier in ("tier_a", "tier_a_plus"):
         if config in experiments.get(tier, {}):
             return experiments[tier][config]
-    raise KeyError(f"{config} is not a tier_a / tier_b id in configs/experiments.yaml")
+    raise KeyError(f"{config} is not a tier_a / tier_a_plus id in configs/experiments.yaml")
 
 
 def mixer_cfg(exp, base):

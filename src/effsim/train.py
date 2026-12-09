@@ -8,16 +8,15 @@ import torch
 from peft import LoraConfig, PeftModel, get_peft_model, get_peft_model_state_dict, set_peft_model_state_dict
 from torch.utils.data import DataLoader
 
-from effsim.backbone import (MODEL_NAME, embed, load_dino, load_replaced_state_dict, replaced_blocks,
-                             replaced_state_dict)
+from effsim.backbone import MODEL_NAME, block_indices, embed, load_dino, replaced_blocks
 from effsim.evaluate import distance, score_2afc
 from effsim.mixers import balance_loss, head_usage
 
 
-def lora_config(train_cfg):
+def lora_config(train_cfg, targets=None):
     lora = train_cfg["lora"]
     return LoraConfig(r=lora["r"], lora_alpha=lora["alpha"], lora_dropout=lora["dropout"], bias="none",
-                      target_modules=list(lora["target_modules"]))
+                      target_modules=list(targets or lora["target_modules"]))
 
 
 def build_b1(train_cfg, seed, pretrained=True, name=MODEL_NAME):
@@ -25,24 +24,29 @@ def build_b1(train_cfg, seed, pretrained=True, name=MODEL_NAME):
     return get_peft_model(load_dino(pretrained, name), lora_config(train_cfg))
 
 
-def build_stage_b(vit, train_cfg, seed):
-    """LoRA on the qkv layers left after replacement, replaced blocks fully trainable.
+def build_stage_b(vit, train_cfg, seed, unfreeze=()):
+    """Replaced blocks and the 1-indexed `unfreeze` blocks (C1) fully trainable, LoRA on the qkv layers elsewhere.
 
     With no target module left (every block replaced) the ViT is returned without a LoRA wrapper.
     """
     torch.manual_seed(seed)
-    targets = set(train_cfg["lora"]["target_modules"])
-    if any(name.rsplit(".", 1)[-1] in targets for name, _ in vit.named_modules()):
-        model = get_peft_model(vit, lora_config(train_cfg))
-    else:
-        model = vit.requires_grad_(False)
-    for i in replaced_blocks(vit):
+    full = sorted(set(replaced_blocks(vit)) | set(block_indices(unfreeze, len(vit.blocks))))
+    skip = tuple(f"blocks.{i}." for i in full)
+    suffixes = set(train_cfg["lora"]["target_modules"])
+    targets = [n for n, _ in vit.named_modules() if n.rsplit(".", 1)[-1] in suffixes and not n.startswith(skip)]
+    model = get_peft_model(vit, lora_config(train_cfg, targets)) if targets else vit.requires_grad_(False)
+    for i in full:
         vit.blocks[i].requires_grad_(True)
     return model
 
 
 def vit_of(model):
     return model.base_model.model if isinstance(model, PeftModel) else model
+
+
+def full_blocks(vit):
+    """0-indexed blocks whose every parameter trains: replaced blocks, or C1's unfrozen ones."""
+    return [i for i, blk in enumerate(vit.blocks) if all(p.requires_grad for p in blk.parameters())]
 
 
 def hinge_loss(d0, d1, target, margin):
@@ -52,9 +56,9 @@ def hinge_loss(d0, d1, target, margin):
 
 
 def make_optimizer(model, train_cfg):
-    """Param group "lora" at lr, group "replaced" (whole replaced blocks) at replaced_block_lr; empty groups dropped."""
+    """Param group "lora" at lr, group "replaced" (full blocks) at replaced_block_lr; empty groups dropped."""
     vit = vit_of(model)
-    full = {id(p) for i in replaced_blocks(vit) for p in vit.blocks[i].parameters()}
+    full = {id(p) for i in full_blocks(vit) for p in vit.blocks[i].parameters()}
     trainable = [p for p in model.parameters() if p.requires_grad]
     groups = [{"name": "lora", "params": [p for p in trainable if id(p) not in full], "lr": train_cfg["lr"]}]
     if full:
@@ -82,28 +86,33 @@ def train_step(model, batch, opt, scaler, margin, device, amp, grad_checkpoint=F
     return loss.item()
 
 
-def save_checkpoint(path, model, opt, scaler, **state):
+def _atomic_save(payload, path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
+    torch.save(payload, tmp)
+    os.replace(tmp, path)
+
+
+def save_checkpoint(path, model, opt, scaler, **state):
     payload = {"optimizer": opt.state_dict(), "scaler": scaler.state_dict(), **state}
     if isinstance(model, PeftModel):
         payload["lora"] = get_peft_model_state_dict(model)
-    if replaced_blocks(vit_of(model)):
-        payload["replaced"] = replaced_state_dict(vit_of(model))
-    torch.save(payload, tmp)
-    os.replace(tmp, path)
+    vit = vit_of(model)
+    if full_blocks(vit):
+        payload["full"] = {i: vit.blocks[i].state_dict() for i in full_blocks(vit)}
+    _atomic_save(payload, path)
 
 
 def load_checkpoint(path, model, opt=None, scaler=None):
     ck = torch.load(path, map_location="cpu", weights_only=False)
     vit = vit_of(model)
-    if isinstance(model, PeftModel) != ("lora" in ck) or bool(replaced_blocks(vit)) != ("replaced" in ck):
-        raise ValueError(f"{path}: checkpoint does not match the model (LoRA / replaced blocks)")
+    if isinstance(model, PeftModel) != ("lora" in ck) or sorted(ck.get("full", {})) != full_blocks(vit):
+        raise ValueError(f"{path}: checkpoint does not match the model (LoRA / fully trained blocks)")
     if "lora" in ck:
         set_peft_model_state_dict(model, ck["lora"])
-    if "replaced" in ck:
-        load_replaced_state_dict(vit, ck["replaced"])
+    for i, sd in ck.get("full", {}).items():
+        vit.blocks[i].load_state_dict(sd)
     if opt is not None:
         opt.load_state_dict(ck["optimizer"])
     if scaler is not None:
@@ -120,6 +129,9 @@ def train_stage_b(model, train_ds, val_loader, ckpt_dir, train_cfg, seed, device
                   train_eval_loader=None, num_workers=2, log=print):
     """Trains, scoring val each epoch; resumes from ckpt_dir/last.pt; returns with the best weights loaded.
 
+    A finished run stores its summary in best.pt and deletes last.pt; later calls load best.pt and return that
+    summary instead of training again.
+
     train_cfg["load_balance_weight"] adds the MoH balance loss when the model has MoH blocks.
     """
     epochs = epochs or train_cfg["epochs"]
@@ -130,6 +142,13 @@ def train_stage_b(model, train_ds, val_loader, ckpt_dir, train_cfg, seed, device
     ckpt_dir = Path(ckpt_dir)
     last, best = ckpt_dir / "last.pt", ckpt_dir / "best.pt"
     model.to(device)
+    if not last.exists() and best.exists():
+        ck = torch.load(best, map_location="cpu", weights_only=False)
+        if "history" in ck:
+            log("training already finished, loading best.pt")
+            load_checkpoint(best, model)
+            model.eval()
+            return _summary(ck["history"], ck["best_val"], ck["best_epoch"])
     opt = make_optimizer(model, train_cfg)
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
 
@@ -176,8 +195,14 @@ def train_stage_b(model, train_ds, val_loader, ckpt_dir, train_cfg, seed, device
         log(" ".join(f"{k} {v:.4f}" if isinstance(v, float) else f"{k} {v}" for k, v in entry.items()
                      if k != "head_usage"))
 
-    load_checkpoint(best, model)
+    ck = load_checkpoint(best, model)
+    _atomic_save({**ck, "history": history, "best_val": best_val, "best_epoch": best_epoch}, best)
+    last.unlink()
     model.eval()
+    return _summary(history, best_val, best_epoch)
+
+
+def _summary(history, best_val, best_epoch):
     timed = [h["minutes"] for h in history if "minutes" in h]
     return {"best_val": best_val, "best_epoch": best_epoch, "history": history,
             "min_per_epoch": sum(timed) / len(timed) if timed else None}
