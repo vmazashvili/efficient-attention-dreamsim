@@ -1,4 +1,4 @@
-"""Embedding dispersion (SPEC §8.3): Gaussian and Kozachenko-Leonenko entropy, effective rank, linear CKA."""
+"""Embedding dispersion (SPEC §8.3): Gaussian and Kozachenko-Leonenko entropy, effective rank."""
 
 import numpy as np
 from scipy.spatial import cKDTree
@@ -48,14 +48,6 @@ def effective_rank(cov):
     s = np.clip(np.linalg.eigvalsh(np.atleast_2d(cov)), 0, None)
     p = s[s > 0] / s.sum()
     return float(np.exp(-np.sum(p * np.log(p))))
-
-
-def linear_cka(x, y):
-    """Kornblith et al. 2019, linear kernel, on column-centred (n, d1) and (n, d2) features."""
-    x = np.asarray(x, dtype=np.float64)
-    y = np.asarray(y, dtype=np.float64)
-    x, y = x - x.mean(axis=0), y - y.mean(axis=0)
-    return float(np.linalg.norm(y.T @ x) ** 2 / (np.linalg.norm(x.T @ x) * np.linalg.norm(y.T @ y)))
 
 
 def dispersion(emb, dim=64, k=5):

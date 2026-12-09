@@ -425,7 +425,9 @@ Never compare timings across sessions without re-timing the baseline in the same
 - Gaussian differential entropy, $\tfrac12\log\det(2\pi e\,\Sigma)$, on L2-normalised
   embeddings, PCA to 64 dimensions, Ledoit–Wolf shrinkage.
 - Kozachenko–Leonenko k-NN entropy (k = 5) in the same PCA space.
-- Effective rank of the covariance (Roy & Vetterli 2007).
+- Effective rank of the covariance (Roy & Vetterli 2007). It is computed in the full 768
+  dimensions, on the sample covariance of the L2-normalised embeddings, because PCA to 64
+  would cap it at 64.
 - Linear CKA against B1, per block (Kornblith et al. 2019): shows *where* representations
   diverge.
 - Relationship to alignment: Spearman correlation between Δentropy and Δ2AFC across
