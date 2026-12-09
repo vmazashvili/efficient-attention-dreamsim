@@ -86,18 +86,22 @@ def train_step(model, batch, opt, scaler, margin, device, amp, grad_checkpoint=F
     return loss.item()
 
 
-def save_checkpoint(path, model, opt, scaler, **state):
+def _atomic_save(payload, path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
+    torch.save(payload, tmp)
+    os.replace(tmp, path)
+
+
+def save_checkpoint(path, model, opt, scaler, **state):
     payload = {"optimizer": opt.state_dict(), "scaler": scaler.state_dict(), **state}
     if isinstance(model, PeftModel):
         payload["lora"] = get_peft_model_state_dict(model)
     vit = vit_of(model)
     if full_blocks(vit):
         payload["full"] = {i: vit.blocks[i].state_dict() for i in full_blocks(vit)}
-    torch.save(payload, tmp)
-    os.replace(tmp, path)
+    _atomic_save(payload, path)
 
 
 def load_checkpoint(path, model, opt=None, scaler=None):
@@ -125,7 +129,8 @@ def train_stage_b(model, train_ds, val_loader, ckpt_dir, train_cfg, seed, device
                   train_eval_loader=None, num_workers=2, log=print):
     """Trains, scoring val each epoch; resumes from ckpt_dir/last.pt; returns with the best weights loaded.
 
-    last.pt is deleted once training finishes, leaving best.pt.
+    A finished run stores its summary in best.pt and deletes last.pt; later calls load best.pt and return that
+    summary instead of training again.
 
     train_cfg["load_balance_weight"] adds the MoH balance loss when the model has MoH blocks.
     """
@@ -137,6 +142,13 @@ def train_stage_b(model, train_ds, val_loader, ckpt_dir, train_cfg, seed, device
     ckpt_dir = Path(ckpt_dir)
     last, best = ckpt_dir / "last.pt", ckpt_dir / "best.pt"
     model.to(device)
+    if not last.exists() and best.exists():
+        ck = torch.load(best, map_location="cpu", weights_only=False)
+        if "history" in ck:
+            log("training already finished, loading best.pt")
+            load_checkpoint(best, model)
+            model.eval()
+            return _summary(ck["history"], ck["best_val"], ck["best_epoch"])
     opt = make_optimizer(model, train_cfg)
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
 
@@ -183,9 +195,14 @@ def train_stage_b(model, train_ds, val_loader, ckpt_dir, train_cfg, seed, device
         log(" ".join(f"{k} {v:.4f}" if isinstance(v, float) else f"{k} {v}" for k, v in entry.items()
                      if k != "head_usage"))
 
-    load_checkpoint(best, model)
+    ck = load_checkpoint(best, model)
+    _atomic_save({**ck, "history": history, "best_val": best_val, "best_epoch": best_epoch}, best)
     last.unlink()
     model.eval()
+    return _summary(history, best_val, best_epoch)
+
+
+def _summary(history, best_val, best_epoch):
     timed = [h["minutes"] for h in history if "minutes" in h]
     return {"best_val": best_val, "best_epoch": best_epoch, "history": history,
             "min_per_epoch": sum(timed) / len(timed) if timed else None}

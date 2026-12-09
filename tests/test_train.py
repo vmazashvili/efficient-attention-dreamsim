@@ -96,6 +96,22 @@ def test_train_b1_resumes_and_keeps_best(tmp_path):
     assert r2["best_val"] == max(h["val_2afc"] for h in r2["history"])
 
 
+def test_finished_run_is_not_retrained(tmp_path):
+    ds = fake_triplets(8)
+    val = DataLoader(fake_triplets(4, seed=1), batch_size=4)
+    m1 = tiny_b1(0)
+    r1 = train_b1(m1, ds, val, tmp_path, CFG, seed=0, device="cpu", epochs=1, num_workers=0, log=lambda _: None)
+    before = (tmp_path / "best.pt").read_bytes()
+
+    logs, m2 = [], tiny_b1(1)
+    r2 = train_b1(m2, ds, val, tmp_path, CFG, seed=0, device="cpu", epochs=1, num_workers=0, log=logs.append)
+    assert logs == ["training already finished, loading best.pt"]
+    assert r2 == r1
+    assert (tmp_path / "best.pt").read_bytes() == before
+    w1, w2 = lora_params(m1), lora_params(m2)
+    assert all(torch.equal(w1[k], w2[k]) for k in w1)
+
+
 def test_grad_checkpoint_gives_identical_step():
     batch = next(iter(DataLoader(fake_triplets(4), batch_size=4)))
     out = {}
