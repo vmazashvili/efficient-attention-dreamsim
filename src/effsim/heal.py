@@ -111,7 +111,10 @@ def load_healed(student, path):
 
 
 def heal(student, teacher, image_ds, ckpt_dir, heal_cfg, seed, device, epochs=None, num_workers=2, log=print):
-    """Distils the replaced blocks from the teacher; resumes from ckpt_dir/last.pt; returns the history."""
+    """Distils the replaced blocks from the teacher; resumes from ckpt_dir/last.pt; returns the history.
+
+    A finished run renames last.pt to best.pt; later calls load best.pt instead of healing again.
+    """
     epochs = epochs or heal_cfg["epochs"]
     amp = bool(heal_cfg.get("amp", True)) and device == "cuda"
     grad_checkpoint = bool(heal_cfg.get("grad_checkpoint", False))
@@ -122,8 +125,11 @@ def heal(student, teacher, image_ds, ckpt_dir, heal_cfg, seed, device, epochs=No
     _check_shared_prefix(student, teacher, keep[0])
     ckpt_dir = Path(ckpt_dir)
     ckpt_dir.mkdir(parents=True, exist_ok=True)
-    last = ckpt_dir / "last.pt"
+    last, best = ckpt_dir / "last.pt", ckpt_dir / "best.pt"
     student.to(device)
+    if best.exists():
+        log(f"healing already finished, loading {best}")
+        return load_healed(student.eval(), best)["history"]
     teacher.to(device).eval()
     opt = make_heal_optimizer(student, heal_cfg)
     scaler = torch.amp.GradScaler("cuda", enabled=amp)
@@ -152,5 +158,6 @@ def heal(student, teacher, image_ds, ckpt_dir, heal_cfg, seed, device, epochs=No
         _save(last, student, opt, scaler, epoch=epoch, history=history, blocks=[i + 1 for i in keep])
         log(" ".join(f"{k} {v:.4f}" if isinstance(v, float) else f"{k} {v}" for k, v in entry.items()))
 
+    os.replace(last, best)
     student.eval()
     return history

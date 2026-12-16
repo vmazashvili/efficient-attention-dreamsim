@@ -3,10 +3,10 @@ import sys
 
 import numpy as np
 import pytest
-from scipy.stats import binom, ortho_group
+from scipy.stats import binom
 
 from effsim.dispersion import (dispersion, effective_rank, gaussian_entropy, kl_entropy, l2_normalize, ledoit_wolf_cov,
-                               linear_cka, pca)
+                               pca)
 from effsim.stats import bootstrap_ci, holm, mcnemar_exact, mcnemar_p
 
 from conftest import ROOT
@@ -49,18 +49,6 @@ def test_effective_rank_known_spectra():
     assert effective_rank(np.diag([1.0, 1.0, 0.0, 0.0])) == pytest.approx(2)
     v = np.ones((4, 1))
     assert effective_rank(v @ v.T) == pytest.approx(1)
-
-
-def test_cka_identity_orthogonal_and_scale_invariant():
-    rng = np.random.default_rng(2)
-    x = rng.standard_normal((300, 20))
-    q = ortho_group.rvs(20, random_state=3)
-    assert linear_cka(x, x) == pytest.approx(1.0)
-    assert linear_cka(x, x @ q) == pytest.approx(1.0)
-    assert linear_cka(x, 2.5 * x @ q + 7.0) == pytest.approx(1.0)
-    y = rng.standard_normal((300, 20))
-    assert linear_cka(x, y) < 0.2
-    assert linear_cka(x, y) == pytest.approx(linear_cka(y, x))
 
 
 def test_l2_normalize_and_pca():

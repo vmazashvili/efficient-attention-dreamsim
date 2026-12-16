@@ -32,21 +32,21 @@ If the CV written moves from 22 Jan to the 18 Feb fallback, the freeze moves to 
 - [x] Subsets in `data/splits/` (SPEC §6 Subsets)
 - [x] Storage check: Colab VM 113 GB, institutional Drive 800 GB (SPEC §6)
 - [ ] Measure the 224 px size and Drive → `/content` copy time on chunk 000 → full train or subset (O2)
-- [ ] Run the resumable prep job; verify 13,900 / 1,720 / 1,824 triplets (votes ≥ 6) and that every path exists
-- [ ] B0 zero-shot DINO (target 90.1)
-- [ ] B-rel: released DreamSim `dino_vitb16` scored with our eval code (target 94.6, O4)
-- [ ] B1 seed 1, record minutes per epoch on T4 (O3)
-- [ ] Timing harness on the baseline: T4 (fp16/fp32, batch 1/64) and X270 single core
-- [ ] Pin `requirements.txt` against the working Colab environment
-- [ ] **G1**
+- [x] Run the resumable prep job; verify 13,900 / 1,720 / 1,824 triplets (votes ≥ 6) and that every path exists
+- [x] B0 zero-shot DINO (target 90.1): 90.1
+- [x] B-rel: released DreamSim `dino_vitb16` scored with our eval code (target 94.6, O4): 94.8
+- [x] B1 seed 1, record minutes per epoch on T4 (O3): 94.6, 5.8 min/epoch on T4
+- [x] Timing harness on the baseline: T4 (fp16/fp32, batch 1/64) and X270 single core
+- [x] Pin `requirements.txt` against the working Colab environment (partial: timm; peft and dreamsim after the next session)
+- [x] **G1**: passed 9 Dec on a Colab T4
 
 ## P2 — Mechanisms and healing · Thu 10 – Wed 23 Dec
 
-- [ ] Meta, Pyra (R=2), MoH (2 shared + 4/10 routed), each with its CLS rule
-- [ ] Unit tests: Pyra with R=1 and identity W equals the original attention; MoH with all heads at weight 1 equals the original; Meta's CLS receives patch information; shapes at 224 and 448
-- [ ] Stage A healing; Stage B reuses the baseline training code
+- [x] Meta, Pyra (R=2), MoH (2 shared + 4/10 routed), each with its CLS rule
+- [x] Unit tests: Pyra with R=1 and identity W equals the original attention; MoH with all heads at weight 1 equals the original; Meta's CLS receives patch information; shapes at 224 and 448
+- [x] Stage A healing; Stage B reuses the baseline training code
 - [ ] Smoke run each mechanism on last-4 on the smoke subset (SPEC §6 Subsets)
-- [ ] Tier C timing sweep at 224/448/672/896 px (no training needed)
+- [ ] Tier C timing sweep at 224/448/672 px (no training needed)
 - [ ] **G2**
 
 ## P3 — Experiments · Thu 24 Dec – Wed 6 Jan
@@ -57,9 +57,9 @@ If the CV written moves from 22 Jan to the 18 Feb fallback, the freeze moves to 
 - [ ] Log every run in `results/runs.csv`
 - [ ] Write the analysis scripts alongside the runs, tested on B1's outputs, then run on Tier A (laptop):
   - `stats.py`: bootstrap CIs, McNemar + Holm
-  - `dispersion.py`: Gaussian and Kozachenko–Leonenko entropy, effective rank, linear CKA
+  - `dispersion.py`: Gaussian and Kozachenko–Leonenko entropy, effective rank
   - Pareto plots: 2AFC vs T4 latency, vs CPU latency, vs FLOPs
-- [ ] Tier B, only if Tier A is done by 3 Jan, in this order: C1 → healing ablation (×3) → first-4 (×3) → H75-L4
+- [ ] tier_a_plus: C1, M-L4-nh, M-F4
 - [ ] **Freeze** and **go/no-go** for 22 Jan
 
 ## P4 — Exams · 7 Jan – 12 Feb
@@ -71,7 +71,7 @@ present 22 Jan. P5's items then have to be done by 20 Jan.
 
 ## P5 — Analysis and delivery · 13 Feb – presentation
 
-- [ ] Regenerate analysis tables and plots with the final runs (incl. any Tier B)
+- [ ] Regenerate analysis tables and plots with the final runs (incl. any tier_a_plus)
 - [ ] Hypotheses H1–H5: confirmed / refuted, one line each
 - [ ] Notebook runs end-to-end on a fresh Colab with GPU (course requirement)
 - [ ] README and slides, written by me

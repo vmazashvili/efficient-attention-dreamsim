@@ -1,7 +1,8 @@
-# pin exact versions once the first Colab environment works (SPEC R14)
+# G1 passed on Colab with torch 2.14.1+cu130; torch, torchvision, numpy and the rest stay unpinned to keep
+# Colab's preinstalled builds. peft and dreamsim get pinned from DRIVE_OUT/env/freeze-*.txt after the next session.
 torch
 torchvision
-timm
+timm==1.0.31
 peft
 numpy
 pandas

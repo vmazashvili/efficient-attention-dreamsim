@@ -48,7 +48,7 @@ def _time_models():
     return time_models
 
 
-@pytest.mark.parametrize("config", ["none", "M-L4", "M-A12", "P-L4", "P-A12", "H-L4", "H-A12", "H75-L4"])
+@pytest.mark.parametrize("config", ["none", "M-L4", "M-A12", "P-L4", "P-A12", "H-L4", "H-A12", "M-F4"])
 def test_flops_match_flop_model_at_224(config):
     tm = _time_models()
     base, experiments = tm.load_cfg()
