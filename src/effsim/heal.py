@@ -10,7 +10,7 @@ import torch.nn.functional as F
 from torch.utils.checkpoint import checkpoint
 from torch.utils.data import DataLoader
 
-from effsim.backbone import load_replaced_state_dict, replace_mixers, replaced_blocks, replaced_state_dict
+from effsim.backbone import load_replaced_state_dict, replace_mixers, replaced_blocks, replaced_state_dict, tokens
 from effsim.mixers import balance_loss
 
 
@@ -38,14 +38,10 @@ def _check_shared_prefix(student, teacher, start):
             raise ValueError(f"student and teacher differ at {k}, before the first replaced block")
 
 
-def _tokens(vit, x):
-    return vit.norm_pre(vit.patch_drop(vit._pos_embed(vit.patch_embed(x))))
-
-
 @torch.no_grad()
 def teacher_states(teacher, x, start, keep):
     """Input to block `start`, outputs of blocks in `keep`, and the final CLS (block-12 output, pre-norm)."""
-    h = _tokens(teacher, x)
+    h = tokens(teacher, x)
     states = {}
     for i, blk in enumerate(teacher.blocks):
         if i == start:
