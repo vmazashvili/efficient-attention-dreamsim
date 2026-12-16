@@ -71,12 +71,17 @@ def load_replaced_state_dict(vit, state):
         vit.blocks[i].load_state_dict(sd)
 
 
+def tokens(model, x):
+    """(B, 1 + patches, D) input to the first block."""
+    return model.norm_pre(model.patch_drop(model._pos_embed(model.patch_embed(x))))
+
+
 def embed(model, x, all_blocks=False, grad_checkpoint=False):
     """CLS token after the last block, before the final norm. all_blocks=True: (B, n_blocks, D).
 
     grad_checkpoint recomputes each block's activations in backward to save memory.
     """
-    x = model.norm_pre(model.patch_drop(model._pos_embed(model.patch_embed(x))))
+    x = tokens(model, x)
     ckpt = grad_checkpoint and torch.is_grad_enabled()
     cls = []
     for blk in model.blocks:
@@ -84,3 +89,13 @@ def embed(model, x, all_blocks=False, grad_checkpoint=False):
         if all_blocks:
             cls.append(x[:, 0])
     return torch.stack(cls, dim=1) if all_blocks else x[:, 0]
+
+
+def block_features(model, x):
+    """(B, n_blocks, 2, D): each block's output CLS token and mean patch token (SPEC §8.3)."""
+    x = tokens(model, x)
+    out = []
+    for blk in model.blocks:
+        x = blk(x)
+        out.append(torch.stack([x[:, 0], x[:, 1:].mean(1)], dim=1))
+    return torch.stack(out, dim=1)

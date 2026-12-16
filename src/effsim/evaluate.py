@@ -34,6 +34,12 @@ def score_2afc(embed_fn, loader, device, keep_embeddings=False):
     return {k: torch.cat(v) for k, v in out.items() if v}
 
 
+@torch.inference_mode()
+def probe_features(features_fn, loader, device):
+    """features_fn (B, ...) per image batch, concatenated in loader order as fp16 numpy."""
+    return torch.cat([features_fn(x.to(device)).half().cpu() for x in loader]).numpy()
+
+
 def summarise(result, is_imagenet):
     c = result["correct"].float()
     return {
@@ -67,10 +73,22 @@ def g1_status(csv_path, targets=G1_TARGETS):
 
 
 def append_run(csv_path, **row):
+    """Appends one row; never rewrites existing rows."""
     with open(csv_path, newline="") as f:
         header = next(csv.reader(f))
     unknown = set(row) - set(header)
     if unknown:
         raise KeyError(f"not in {csv_path} header: {sorted(unknown)}")
+    with open(csv_path, "rb") as f:
+        f.seek(-1, 2)
+        ends_with_newline = f.read(1) == b"\n"
     with open(csv_path, "a", newline="") as f:
-        csv.DictWriter(f, fieldnames=header).writerow(row)
+        if not ends_with_newline:
+            f.write("\n")
+        csv.DictWriter(f, fieldnames=header, lineterminator="\n").writerow(row)
+
+
+def logged_runs(csv_path):
+    """{run_id: latest row} from the run log."""
+    with open(csv_path, newline="") as f:
+        return {r["run_id"]: r for r in csv.DictReader(f)}
